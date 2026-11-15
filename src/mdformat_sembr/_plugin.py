@@ -13,6 +13,7 @@ text and protect a few inline constructs by regex.
 from __future__ import annotations
 
 import argparse
+import re
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
@@ -30,6 +31,21 @@ if TYPE_CHECKING:
 #: SemBr soft breaks never alter the rendered output, so the AST is unchanged.
 #: This lets mdformat's built-in ``is_md_equal`` validator gate correctness.
 CHANGES_AST = False
+
+_RE_DELIMITER_CELL = re.compile(r":?-+:?")
+
+
+def _is_table_delimiter_row(line: str) -> bool:
+    """True for a GFM table delimiter row such as ``| --- | :-: |`` or ``---|---``.
+
+    Split on pipes rather than matched with one regex, which would need
+    adjacent optional-whitespace quantifiers and could backtrack quadratically.
+    """
+    row = line.strip()
+    if "|" not in row:
+        return False
+    row = row.removeprefix("|").removesuffix("|")
+    return all(_RE_DELIMITER_CELL.fullmatch(cell.strip()) for cell in row.split("|"))
 
 
 def update_mdit(mdit: "MarkdownIt") -> None:
@@ -52,12 +68,14 @@ def _postprocess_paragraph(
 ) -> str:
     """Insert SemBr soft breaks into an already-rendered paragraph string."""
     # When no GFM table plugin is active, markdown-it parses tables as
-    # paragraphs. Detect that case (multiple lines where at least one starts
-    # with '|') and return the text unchanged so the table structure is
-    # preserved. With a table plugin the node type is 'table', not 'paragraph',
-    # so this guard is never reached for properly-parsed tables.
+    # paragraphs. Detect that case and return the text unchanged so the table
+    # structure is preserved. With a table plugin the node type is 'table', not
+    # 'paragraph', so this guard is never reached for properly-parsed tables.
+    # A table needs a delimiter row ("| --- | :-: |"); a line that merely starts
+    # with "|" is prose -- possibly one this plugin broke before on a previous
+    # run, which must not switch the plugin off for the paragraph.
     lines = text.splitlines()
-    if len(lines) > 1 and any(line.lstrip().startswith("|") for line in lines):
+    if len(lines) > 1 and any(_is_table_delimiter_row(line) for line in lines):
         return text
 
     opts = _plugin_options(context)

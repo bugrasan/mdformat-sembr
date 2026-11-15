@@ -2,7 +2,9 @@
 
 This module holds the pure, rule-based break logic. It is intentionally free of
 any mdformat imports so it can be unit-tested in isolation and reused by the
-plugin's paragraph postprocessor.
+plugin's paragraph postprocessor. The one import from markdown-it-py (the parser
+mdformat is built on, so always installed with it) is its list of HTML-block
+start conditions, so that line starts are escaped exactly as mdformat does.
 
 The sentence-boundary regex, abbreviation list, inline-code masking and
 abbreviation guard are ported from the project's original
@@ -11,8 +13,11 @@ abbreviation guard are ported from the project's original
 
 from __future__ import annotations
 
+import bisect
 import re
 from collections.abc import Iterable, Mapping
+
+from markdown_it.rules_block.html_block import HTML_SEQUENCES
 
 __all__ = [
     "DEFAULT_MIN_CHARS",
@@ -104,6 +109,14 @@ _PROTECTED_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("REF", re.compile(r"!?\[[^\]\n]*\]\[[^\]\n]*\]")),
     ("FOOT", re.compile(r"\[\^[^\]\n]+\]")),
 )
+
+# Plain square brackets left in the masked text, e.g. "[2016, 2022]" (links,
+# references and footnotes are placeholders by then). mdformat leaves such a
+# pair unescaped only while both brackets share a line; a break between them
+# makes it escape both on the next run. So no break is placed inside one --
+# the pair is not masked, because a sentence may still end at it ("[sic.]").
+# The class excludes "[", so unclosed brackets cost linear time, not quadratic.
+_RE_PLAIN_BRACKETS = re.compile(r"(?<!\\)\[[^\[\]\n\x00]*(?<!\\)\]")
 
 
 # ---------------------------------------------------------------------------
@@ -257,6 +270,21 @@ def _split_points(
     return points
 
 
+def _outside_plain_brackets(masked: str, points: list[int]) -> list[int]:
+    """Drop cut points that fall inside a plain ``[...]`` pair."""
+    spans = [m.span() for m in _RE_PLAIN_BRACKETS.finditer(masked)]
+    if not spans:
+        return points
+    starts = [start for start, _ in spans]
+    kept = []
+    for point in points:
+        k = bisect.bisect_right(starts, point) - 1
+        if k >= 0 and spans[k][0] < point < spans[k][1]:
+            continue
+        kept.append(point)
+    return kept
+
+
 def _clause_split_points(masked: str, clause_chars: str) -> list[int]:
     """Return cut indices after independent-clause punctuation."""
     if not clause_chars:
@@ -368,6 +396,12 @@ def _insert_breaks_between_hard_breaks(
     """:func:`insert_breaks` for one run of text containing no hard break."""
     abbrev = abbreviations
 
+    # The lines after the first are about to be joined: drop the line-start
+    # escapes mdformat gave them (see "Line-start escapes"). The first line
+    # stays a line start and keeps its own.
+    first, *rest = text.split("\n")
+    text = "\n".join([first, *(_unescape_line_start(line.lstrip(" \t")) for line in rest)])
+
     collapsed = _collapse_whitespace(text)
     if not collapsed:
         return collapsed
@@ -377,6 +411,100 @@ def _insert_breaks_between_hard_breaks(
     cut_points = _split_points(masked, abbrev, closing_punct, store)
     if break_clauses:
         cut_points += _clause_split_points(masked, clause_chars)
+    cut_points = _outside_plain_brackets(masked, cut_points)
 
-    broken = _apply_breaks(masked, cut_points, min_chars)
-    return _unmask(broken, store)
+    broken = _unmask(_apply_breaks(masked, cut_points, min_chars), store)
+
+    # Escape block syntax at the start of every line the breaks have created.
+    first, *rest = broken.split("\n")
+    return "\n".join([first, *map(_escape_line_start, rest)])
+
+
+# ---------------------------------------------------------------------------
+# Line-start escapes
+#
+# A paragraph line that starts with block syntax ("1. ", "- ", "# ", "> ", a
+# fence, a thematic break, a setext underline, an HTML block tag) turns the rest
+# of the paragraph into a list, heading, quote, code or HTML block. mdformat's
+# paragraph renderer escapes such line starts, but it runs before this plugin,
+# for the line breaks the paragraph had *then*. Moving the breaks invalidates
+# that in both directions:
+#
+# * a new break can put block syntax at the start of a line, where nothing
+#   escapes it, so the document changes (issues #7 and #8);
+# * a joined line strands mdformat's escape mid-line, where it is not needed,
+#   so mdformat drops it on the next run and formatting is not idempotent
+#   (issue #9).
+#
+# So the escapes on the lines being joined are removed first, and the lines the
+# breaks create are escaped afterwards, with mdformat's own rules (ported from
+# ``paragraph`` in mdformat/renderer/_context.py, mdformat 1.0.0, same order)
+# plus one it lacks: a line starting with "~~~" would open a fenced code block.
+# Escaping, rather than not breaking, keeps one sentence per line; the escape is
+# what mdformat itself writes there, and it means the same in every parser.
+# ---------------------------------------------------------------------------
+
+_RE_ATX_HEADING = re.compile(r"#{1,6}( |\t|$)")
+_RE_BULLET = re.compile(r"[-*+]( |\t|$)")
+_RE_ORDERED_PAREN = re.compile(r"[0-9]+\)( |\t|$)")
+_RE_ORDERED_DOT = re.compile(r"[0-9]+\.( |\t|$)")
+_RE_TILDE_FENCE = re.compile(r"~{3,}")
+_RE_ESCAPED_ORDERED = re.compile(r"([0-9]+)\\([.)])( |\t|$)")
+_RE_ESCAPED_PREFIX = re.compile(r"\\(?:#{1,6}(?: |\t|$)|>|[-*+](?: |\t|$)|~{3,})")
+
+
+def _escape_line_start(line: str) -> str:
+    """Escape block syntax at the start of a line the plugin has created."""
+    if _RE_ATX_HEADING.match(line):
+        line = f"\\{line}"
+    if line.startswith(">"):
+        line = f"\\{line}"
+    if _RE_BULLET.match(line):
+        line = f"\\{line}"
+    if _RE_ORDERED_PAREN.match(line):
+        line = line.replace(")", "\\)", 1)
+    if _RE_ORDERED_DOT.match(line):
+        line = line.replace(".", "\\.", 1)
+    compact = line.replace(" ", "").replace("\t", "")
+    if len(compact) >= 3:  # thematic break
+        if all(c == "*" for c in compact):
+            line = line.replace("*", "\\*", 1)
+        elif all(c == "-" for c in compact):
+            line = line.replace("-", "\\-", 1)
+        elif all(c == "_" for c in compact):
+            line = line.replace("_", "\\_", 1)
+    stripped = line.strip(" \t")
+    if all(c == "-" for c in stripped):  # setext heading underline
+        line = line.replace("-", "\\-", 1)
+    elif all(c == "=" for c in stripped):
+        line = line.replace("=", "\\=", 1)
+    if _RE_TILDE_FENCE.match(line):  # not in mdformat's rules
+        line = f"\\{line}"
+    for opening, _closing, can_interrupt_paragraph in HTML_SEQUENCES:
+        if can_interrupt_paragraph and opening.search(line):
+            line = f"    {line}"  # indented, it cannot start an HTML block
+            break
+    return line
+
+
+def _unescape_line_start(line: str) -> str:
+    """Remove the escape mdformat gave a line the plugin is about to join.
+
+    Joined to the previous line, its start is mid-line, where none of these
+    escapes is needed. mdformat would drop it on the next run. (The indent that
+    keeps an HTML tag from opening a block is whitespace, and collapsed anyway.)
+    Escapes mdformat writes everywhere, such as ``\\*\\*``, are left alone.
+    """
+    m = _RE_ESCAPED_ORDERED.match(line)
+    if m:  # 1\. -> 1.
+        return m.group(1) + line[m.end(1) + 1 :]
+    if _RE_ESCAPED_PREFIX.match(line):  # \# \> \- \* \+ \~~~
+        return line[1:]
+    rest = line[1:].replace(" ", "").replace("\t", "")
+    if line[:2] in ("\\-", "\\*", "\\_") and set(rest) == {line[1]} and (
+        len(rest) >= 3 or line[1] == "-"
+    ):
+        return line[1:]  # escaped thematic break or setext underline
+    if line.startswith("\\=") and set(line[1:].strip(" \t")) == {"="}:
+        return line[1:]  # escaped setext underline
+    return line
