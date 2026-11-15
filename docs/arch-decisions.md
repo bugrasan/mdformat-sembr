@@ -81,14 +81,15 @@ Each entry gives its status, the context that forced the decision, the decision 
 - **Decision:**
   When the plugin creates a line, it escapes block syntax at the line's start.
   It uses mdformat's own rules, ported from mdformat 1.0.0's paragraph renderer and applied in the same order, with HTML-block starts from markdown-it as in mdformat.
-  It adds one rule mdformat lacks: a line starting with `~~~` is escaped too.
+  It adds one rule mdformat lacks: a line starting with `~~~` is escaped too, at every line start (commit `c7cb5da`).
   When it joins lines, it first removes the escapes mdformat added for those line starts.
 
   Escaping is preferred to not breaking.
   It keeps one sentence per line (the one MUST rule of sembr.org), it is exactly what mdformat writes for its own lines, and it means the same in every parser above.
 - **Consequences:**
   - The source can contain `1\.` or `\-` at the start of a line.
-  - A paragraph's first line, and the first line after a hard break, stay line starts, so they keep the escapes mdformat gave them.
+  - A paragraph's first line, and the first line after a hard break, stay line starts.
+    They keep the escapes mdformat gave them, plus the tilde rule.
   - mdformat escapes square brackets that do not close on the same line.
     So the plugin never places a break inside a plain `[...]` pair, although a sentence may still end at one (`[sic.]`).
   - The table guard (a paragraph that is really a table, when no table plugin is active) requires a GFM delimiter row.
