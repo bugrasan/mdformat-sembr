@@ -37,6 +37,7 @@ Each entry gives its status, the context that forced the decision, the decision 
 
   mdformat itself decodes character references before any plugin runs (`&nbsp;` becomes U+00A0, `&copy;` becomes `©`).
   That is equivalent rendering, it happens with or without this plugin, and the plugin does not try to undo it.
+  Keeping references as written is proposed to mdformat instead (ADR-009).
 - **Known violations, to be fixed** (issue: "silent content change"):
   - Whitespace is collapsed before code spans and links are masked, so double spaces inside code spans, titles and alt text become single spaces.
   - Non-ASCII spaces become ASCII spaces: `Before &nbsp; after` comes out as `Before after`.
@@ -81,7 +82,8 @@ Each entry gives its status, the context that forced the decision, the decision 
 - **Decision:**
   When the plugin creates a line, it escapes block syntax at the line's start.
   It uses mdformat's own rules, ported from mdformat 1.0.0's paragraph renderer and applied in the same order, with HTML-block starts from markdown-it as in mdformat.
-  It adds one rule mdformat lacks: a line starting with `~~~` is escaped too, at every line start (commit `c7cb5da`).
+  It adds one rule mdformat lacks: a line it creates that starts with `~~~` is escaped too.
+  Moving `~~~` to a line start is the plugin's own doing, so this is its job, not a workaround (ADR-009).
   When it joins lines, it first removes the escapes mdformat added for those line starts.
 
   Escaping is preferred to not breaking.
@@ -89,7 +91,9 @@ Each entry gives its status, the context that forced the decision, the decision 
 - **Consequences:**
   - The source can contain `1\.` or `\-` at the start of a line.
   - A paragraph's first line, and the first line after a hard break, stay line starts.
-    They keep the escapes mdformat gave them, plus the tilde rule.
+    They keep the escapes mdformat gave them.
+    mdformat has no escape for `~~~` there.
+    That is an mdformat bug, proposed upstream rather than worked around (ADR-009).
   - mdformat escapes square brackets that do not close on the same line.
     So the plugin never places a break inside a plain `[...]` pair, although a sentence may still end at one (`[sic.]`).
   - The table guard (a paragraph that is really a table, when no table plugin is active) requires a GFM delimiter row.
@@ -136,7 +140,10 @@ Each entry gives its status, the context that forced the decision, the decision 
   That is mdformat's own parser and always installed with it, so it adds no package.
   It is not declared separately, because mdformat pins the versions that work together.
 - **Consequences:**
-  A release means: bump the version in `pyproject.toml`, tag it, and push the tag.
+  A release means:
+  1. bump the version in `pyproject.toml`;
+  2. once all its issues are closed on Codeberg, mirror the repository to GitHub by hand (the Codeberg–GitHub integration is broken, so there is no automatic mirroring);
+  3. tag the release, so that the GitHub workflow publishes it to PyPI via Trusted Publishing.
 
 ## ADR-007: How a sentence start is recognised
 
@@ -174,3 +181,25 @@ Each entry gives its status, the context that forced the decision, the decision 
   A contributor's code is run only after its diff has been read, and only in a sandbox without network or credentials.
   Before a push, the full test suite runs on the oldest and newest supported Python.
   A change to the break logic is also checked differentially, over generated paragraphs and real-world Markdown, for validity and idempotency.
+
+## ADR-009: Upstream bugs are fixed upstream, not worked around here
+
+- **Status:** Accepted (2026-11-16)
+- **Context:**
+  Commit `c7cb5da` escaped `~~~` on every line start of a paragraph, including lines the plugin never touches.
+  That patched a bug in mdformat:
+  its paragraph renderer has no escape for a tilde fence, so it drops a source `\~~~` and the line opens a code block.
+  Vanilla mdformat fails the same way.
+  Similarly, mdformat decodes character references (`&nbsp;` becomes U+00A0), which the plugin cannot and should not undo.
+- **Decision:**
+  A bug in an upstream tool (mdformat, markdown-it-py) is reported and fixed in that tool's repository, with a proposed patch.
+  This repository adds a workaround only when a human explicitly asks for one.
+  Such a workaround is recorded here with a link to the upstream report and the condition for removing it.
+
+  The test for "workaround or not": would vanilla mdformat, without this plugin, show the same bug on the same input?
+  - If so, it is upstream's.
+  - If the plugin's own changes cause it (lines it creates or joins, whitespace it moves), fixing it is the plugin's job.
+- **Consequences:**
+  - `c7cb5da` is reverted (`859d06b`).
+  - The plugin still escapes `~~~` on the lines it creates (ADR-004).
+  - Patches are being prepared for mdformat: the missing tilde-fence escape, and keeping character references as written.
