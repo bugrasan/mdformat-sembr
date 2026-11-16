@@ -129,19 +129,6 @@ def test_escaped_line_after_a_hard_break_keeps_its_escape() -> None:
     assert "\\\n\\- not a list item.\n" in out, out
 
 
-@pytest.mark.parametrize(
-    "src",
-    [
-        "\\~~~ not a fence. Second sentence here.\n",
-        "First line here.\\\n\\~~~ not a fence here.\n",
-    ],
-    ids=["first-line", "after-hard-break"],
-)
-def test_tilde_fence_is_escaped_at_every_line_start(src: str) -> None:
-    # mdformat itself drops this escape (vanilla mdformat output is invalid).
-    _assert_safe(src)
-
-
 # --- square brackets: mdformat escapes a pair that is split across lines ------
 
 

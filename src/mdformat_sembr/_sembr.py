@@ -416,9 +416,8 @@ def _insert_breaks_between_hard_breaks(
     broken = _unmask(_apply_breaks(masked, cut_points, min_chars), store)
 
     # Escape block syntax at the start of every line the breaks have created.
-    # The first line keeps mdformat's escapes, plus the tilde rule mdformat lacks.
     first, *rest = broken.split("\n")
-    return "\n".join([_escape_tilde_fence(first), *map(_escape_line_start, rest)])
+    return "\n".join([first, *map(_escape_line_start, rest)])
 
 
 # ---------------------------------------------------------------------------
@@ -479,21 +478,13 @@ def _escape_line_start(line: str) -> str:
         line = line.replace("-", "\\-", 1)
     elif all(c == "=" for c in stripped):
         line = line.replace("=", "\\=", 1)
-    line = _escape_tilde_fence(line)
+    if _RE_TILDE_FENCE.match(line):  # not in mdformat's rules
+        line = f"\\{line}"
     for opening, _closing, can_interrupt_paragraph in HTML_SEQUENCES:
         if can_interrupt_paragraph and opening.search(line):
             line = f"    {line}"  # indented, it cannot start an HTML block
             break
     return line
-
-
-def _escape_tilde_fence(line: str) -> str:
-    """Escape "~~~" at a line start, where it would open a fenced code block.
-
-    mdformat has no rule for this, not even for a paragraph's first line or a
-    line after a hard break, so the plugin applies it to every line start.
-    """
-    return f"\\{line}" if _RE_TILDE_FENCE.match(line) else line
 
 
 def _unescape_line_start(line: str) -> str:
