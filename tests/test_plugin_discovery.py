@@ -22,6 +22,28 @@ def test_interface_surface() -> None:
     assert callable(ext.add_cli_argument_group)
 
 
+def test_add_cli_argument_group_registers_all_flags() -> None:
+    import argparse
+    from mdformat_sembr._plugin import add_cli_argument_group
+
+    parser = argparse.ArgumentParser()
+    group = parser.add_argument_group("sembr")
+    add_cli_argument_group(group)
+
+    args = parser.parse_args([
+        "--sembr-min-chars", "10",
+        "--sembr-abbreviations", "vs",
+        "--sembr-break-clauses",
+        "--sembr-clause-chars", ";",
+        "--sembr-closing-punct",
+    ])
+    assert args.min_chars == 10
+    assert args.abbreviations == ["vs"]
+    assert args.break_clauses is True
+    assert args.clause_chars == ";"
+    assert args.closing_punct is True
+
+
 def test_version_lists_plugin() -> None:
     result = subprocess.run(
         [sys.executable, "-m", "mdformat", "--version"],
@@ -86,3 +108,20 @@ def test_toml_config(tmp_path) -> None:
         cwd=tmp_path,
     )
     assert md.read_text(encoding="utf-8") == "One two three.\nFour five six seven.\n"
+
+
+def test_cli_closing_punct_flag() -> None:
+    result = subprocess.run(
+        [
+            sys.executable, "-m", "mdformat", "-",
+            "--sembr-closing-punct",
+            "--sembr-min-chars", "5",
+        ],
+        input='He said "goodbye." The next sentence follows here now.\n',
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    lines = result.stdout.splitlines()
+    assert lines[0].endswith('"')
+    assert lines[1][0].isupper()
