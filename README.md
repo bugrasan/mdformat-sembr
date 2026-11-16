@@ -42,7 +42,7 @@ with `mdformat-sembr` (frontmatter is a separate node type and is never broken).
 ## Usage
 
 ```bash
-mdformat --version          # should list "mdformat_sembr"
+mdformat --version          # should list "mdformat-sembr"
 echo "First sentence. Second sentence." | mdformat -
 ```
 
@@ -67,6 +67,11 @@ are separate node types and are never touched.
 `is_md_equal` validator gates correctness. If validation ever fails, the break logic is
 wrong — it is never worked around with `--no-validate` or hard breaks.
 
+Hard breaks are kept as they are. If a new break would start a line with block syntax
+(`1.`, `-`, `#`, `>`, …), the plugin escapes it the way mdformat escapes its own lines
+(`1\.`), so the document's structure never changes. Design decisions and known edge cases:
+[docs/arch-decisions.md](docs/arch-decisions.md), [docs/edge-cases.md](docs/edge-cases.md).
+
 ## Configuration
 
 Configure via `[plugin.sembr]` in `.mdformat.toml`, or via CLI flags. CLI values merge
@@ -78,9 +83,17 @@ over TOML.
 | `abbreviations` | list[str]   | see below | Tokens after which no sentence break is inserted.              |
 | `break_clauses` | bool        | `false`   | Enable clause-level breaks (SemBr "SHOULD"). Off by default.   |
 | `clause_chars`  | str         | `",;:—"`  | Clause punctuation set (only used when `break_clauses` true).  |
+| `closing_punct` | bool        | `false`   | Also end a sentence after closing quotes or brackets.          |
+
+Default `abbreviations`: `e.g`, `i.e`, `eg`, `ie`, `etc`, `vs`, `cf`, `Dr`, `Mr`, `Fig`, `p`, …
+(full list: `DEFAULT_ABBREVIATIONS` in `src/mdformat_sembr/_sembr.py`). Setting the option
+replaces the list rather than extending it.
+
+`closing_punct` lets `He said "Bye." Then…` break after the quote. Emphasis closers
+(`**Bold.** Then…`) always end a sentence.
 
 CLI flags: `--sembr-min-chars`, `--sembr-abbreviations`, `--sembr-break-clauses`,
-`--sembr-clause-chars`.
+`--sembr-clause-chars`, `--sembr-closing-punct`.
 
 `.mdformat.toml` example:
 
