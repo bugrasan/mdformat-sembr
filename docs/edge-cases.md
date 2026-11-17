@@ -16,6 +16,7 @@ All behaviour was checked with mdformat 1.0.0 and markdown-it-py 3.0.0 and 4.3.0
 | A run of backslashes before a newline | Odd run: hard break. Even run: literal backslashes and a soft break (checked against markdown-it) | `tests/test_hard_breaks.py` |
 | Whitespace touching a hard break: space, tab, `&nbsp;`, mdformat's 4-space indent before HTML | Kept verbatim | `tests/test_hard_breaks.py` |
 | 100 000 backslashes with no newline | Linear time | `tests/test_hard_breaks.py` |
+| Long runs of unclosed `[`, `![`, `[^` or `[a](` | Linear time; masking output unchanged | `tests/test_linear_masking.py` |
 | A new line starting with `1.`, `1)`, `2026.`, `- `, `* `, `+ `, `# `, `>`, `~~~`, `---`, `***`, `___`, `===`, `<div>` or `<!--` | Escaped as mdformat escapes its own lines (`1\.`, `\-`, `\#`, …); an HTML block tag is indented 4 spaces | `tests/test_line_start_escapes.py` |
 | A joined line that mdformat had escaped (`\-`, `\>`, `2026\.`, …) | Escape removed; one run reaches a fixed point | `tests/test_line_start_escapes.py` |
 | A sentence that ends inside emphasis or strikethrough, as in `**A bold lead-in.** The rest` | Ends at the closer; a break the author already wrote there is kept | `tests/test_closing_markup.py` |
@@ -49,17 +50,9 @@ All behaviour was checked with mdformat 1.0.0 and markdown-it-py 3.0.0 and 4.3.0
    The rendering is the same, it happens with or without the plugin, and a plugin cannot undo it.
    Item 2 is what the plugin then does to U+00A0.
 
-### Performance (violates ADR-005)
-
-5. **Unclosed `[`, `![`, `[^` and `[a](` runs take quadratic time.**
-   80 KB of `[` take about 47 s in `insert_breaks`.
-   Through mdformat, 10 000 `[` take 1.7 s, against 0.15 s without the plugin.
-   The cause is the link, reference and footnote masking patterns.
-   Tracked by the issue "quadratic runtime on unclosed brackets".
-
 ### Stability
 
-6. **A bracketed aside that the source splits across lines** reaches a fixed point only on the second run.
+5. **A bracketed aside that the source splits across lines** reaches a fixed point only on the second run.
    Example: `… something. [NOTE: if practical` on one line and `use shows … things.]` on the next.
    mdformat escapes the split pair as `\[…\]`; the plugin joins the lines and the escapes stay; the next run drops them and breaks before `[NOTE`.
    The output is valid on both runs.
@@ -67,23 +60,23 @@ All behaviour was checked with mdformat 1.0.0 and markdown-it-py 3.0.0 and 4.3.0
 
 ### Break decisions
 
-7. **Existing breaks are always collapsed and re-broken**, including clause breaks the author wrote by hand.
+6. **Existing breaks are always collapsed and re-broken**, including clause breaks the author wrote by hand.
    Issue #4 asks for a keep-breaks mode.
-8. **Initialisms and months** are treated as sentence ends:
+7. **Initialisms and months** are treated as sentence ends:
    `9 a.m.⏎Monday`, `J.⏎R.⏎R.⏎Tolkien`, `Jan.⏎2026`.
    The `abbreviations` option replaces the default list instead of extending it.
    Issue #5.
-9. **A number with a dot ends a sentence.**
+8. **A number with a dot ends a sentence.**
    With `min_chars = 1`, `Steps: 1. First step here.` becomes `Steps: 1.⏎First step here.`.
    It is valid, but the enumerator is split from its item.
-10. **Some sentence starts are not recognised:**
-    titlecase letters (`ǅ`), the openers `„ ‚ » › ¿ ¡`, and scripts without case (CJK `。`, Hebrew, Arabic), which never get a sentence break.
-11. **Undotted abbreviations other than `eg` and `ie`** break wrongly before a code span (`ex.`, `esp.`, `resp.`).
-12. **Unicode digits count as sentence starts** (`²`, `①`, `٣`, `１`).
-13. **`min_chars` counts a masked span by its placeholder length** (about 8 characters), not by the visible text of the link or code span.
-14. **A literal backslash right before `[`** (written `\\[`) is taken for an escaped bracket, so that pair can be split.
+9. **Some sentence starts are not recognised:**
+   titlecase letters (`ǅ`), the openers `„ ‚ » › ¿ ¡`, and scripts without case (CJK `。`, Hebrew, Arabic), which never get a sentence break.
+10. **Undotted abbreviations other than `eg` and `ie`** break wrongly before a code span (`ex.`, `esp.`, `resp.`).
+11. **Unicode digits count as sentence starts** (`²`, `①`, `٣`, `１`).
+12. **`min_chars` counts a masked span by its placeholder length** (about 8 characters), not by the visible text of the link or code span.
+13. **A literal backslash right before `[`** (written `\\[`) is taken for an escaped bracket, so that pair can be split.
     The result is stable only on the second run.
-15. **With `closing_punct`, `»` counts as a closing quote**, although it opens quotes in German typography.
+14. **With `closing_punct`, `»` counts as a closing quote**, although it opens quotes in German typography.
     `«` is not handled.
 
 ### Outside the plugin
@@ -91,19 +84,19 @@ All behaviour was checked with mdformat 1.0.0 and markdown-it-py 3.0.0 and 4.3.0
 These are mdformat's own bugs or limits.
 Per ADR-009 they are fixed upstream, not worked around here.
 
-16. **mdformat drops a source escape of `~~~` at the start of a paragraph or after a hard break.**
+15. **mdformat drops a source escape of `~~~` at the start of a paragraph or after a hard break.**
     The line then opens a fenced code block, and the CLI refuses the file.
     Vanilla mdformat does the same.
     The plugin escapes `~~~` only on the lines it creates.
     A fix is proposed upstream.
-17. **Some hard breaks are invalid in vanilla mdformat too.**
+16. **Some hard breaks are invalid in vanilla mdformat too.**
     This covers image alt text containing a hard break, and a literal backslash before a soft break.
     These are mdformat bugs.
-18. **The Python API does not validate.**
+17. **The Python API does not validate.**
     Where the CLI refuses a file, `mdformat.text()` returns the changed document.
-19. **Direct `insert_breaks()` calls with NUL characters in the input** can corrupt text:
+18. **Direct `insert_breaks()` calls with NUL characters in the input** can corrupt text:
     the literal placeholder text `\x00CODE0\x00` gets replaced.
     `` "`\x00CODE0\x00`" `` loops forever.
     This cannot happen through mdformat, which turns NUL into U+FFFD.
-20. **Other mdformat plugins are untested** (gfm strikethrough and tables, footnote, myst, dollarmath, admonitions, deflist).
+19. **Other mdformat plugins are untested** (gfm strikethrough and tables, footnote, myst, dollarmath, admonitions, deflist).
     Block syntax that only such plugins define (`$$`, `:::`, `!!!`, a `: ` definition line) is not escaped when a break moves it to the start of a line.

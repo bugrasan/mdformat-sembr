@@ -108,14 +108,18 @@ _PLACEHOLDER_RE = re.compile(r"\x00([A-Z]+)(\d+)\x00")
 
 # Protected inline constructs. Order matters: images/links before bare code so
 # a link label containing backticks is masked as one unit.
+# Everything after the opener is optional, so an unclosed "[" consumes the
+# stretch it scanned instead of rescanning it from the next "[" (quadratic,
+# issue #11); _mask masks a span only if "close" matched. Same output as the
+# plain patterns (`!?\[[^\]\n]*\]\(…\)` etc.); proof in ADR-005.
 _PROTECTED_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     # Inline code spans: one or more backticks, no embedded newline.
-    ("CODE", re.compile(r"`+[^`\n]*`+")),
+    ("CODE", re.compile(r"`+[^`\n]*(?P<close>`+)")),
     # Images and links: optional leading '!', label in [...], target in (...).
-    ("LINK", re.compile(r"!?\[[^\]\n]*\]\([^)\n]*\)")),
+    ("LINK", re.compile(r"!?\[[^\]\n]*(?:\](?:\([^)\n]*(?P<close>\))?)?)?")),
     # Reference-style links / footnote references: [text][id] or [^id].
-    ("REF", re.compile(r"!?\[[^\]\n]*\]\[[^\]\n]*\]")),
-    ("FOOT", re.compile(r"\[\^[^\]\n]+\]")),
+    ("REF", re.compile(r"!?\[[^\]\n]*(?:\](?:\[[^\]\n]*(?P<close>\])?)?)?")),
+    ("FOOT", re.compile(r"\[\^(?:[^\]\n]+(?P<close>\])?)?")),
 )
 
 # Plain square brackets left in the masked text, e.g. "[2016, 2022]" (links,
@@ -144,6 +148,9 @@ def _mask(text: str) -> tuple[str, dict[str, str]]:
 
         def repl(m: re.Match[str], _kind: str = kind) -> str:
             nonlocal counter
+            # An unclosed span: give the scanned text back unchanged.
+            if m.group("close") is None:
+                return m.group(0)
             token = _PLACEHOLDER.format(kind=_kind, index=counter)
             store[token] = m.group(0)
             counter += 1

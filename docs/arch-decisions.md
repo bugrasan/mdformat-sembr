@@ -118,8 +118,12 @@ Each entry gives its status, the context that forced the decision, the decision 
 
   Possessive quantifiers and atomic groups would read better but need Python 3.11, and the package supports 3.10.
   A pattern rewritten for speed gets a comment saying why, and a test on a large adversarial input.
-- **Known violations, to be fixed** (issue: "quadratic runtime on unclosed brackets"):
-  the link, reference and footnote masking patterns.
+- **Fixed violations:**
+  the link, reference and footnote masking patterns took quadratic time on unclosed brackets (issue #11).
+  Each pattern now makes every part after the opening `[` optional, so a match attempt never fails once it starts.
+  An unclosed match consumes the stretch it scanned and is left unmasked.
+  No real match starts inside that stretch, so the masking output is unchanged.
+  `tests/test_linear_masking.py` checks the time and compares the output with the old patterns.
 
 ## ADR-006: No new dependencies unless the gain is over-proportional
 
