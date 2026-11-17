@@ -22,7 +22,7 @@ Each entry gives its status, the context that forced the decision, the decision 
 
 ## ADR-002: The plugin changes line-break whitespace, never content
 
-- **Status:** Accepted; partly implemented (see "Known violations")
+- **Status:** Accepted; implemented (issue #10)
 - **Context:**
   `CHANGES_AST = False` alone does not guarantee this, because `is_md_equal` folds all whitespace before comparing.
   A rewrite that only changes whitespace inside a code span, a link title or an HTML attribute passes it unnoticed.
@@ -38,10 +38,45 @@ Each entry gives its status, the context that forced the decision, the decision 
   mdformat itself decodes character references before any plugin runs (`&nbsp;` becomes U+00A0, `&copy;` becomes `©`).
   That is equivalent rendering, it happens with or without this plugin, and the plugin does not try to undo it.
   Keeping references as written is proposed to mdformat instead (ADR-009).
-- **Known violations, to be fixed** (issue: "silent content change"):
-  - Whitespace is collapsed before code spans and links are masked, so double spaces inside code spans, titles and alt text become single spaces.
-  - Non-ASCII spaces become ASCII spaces: `Before &nbsp; after` comes out as `Before after`.
-  - A sentence end inside an HTML attribute gets a line break.
+- **Fixed violations** (issue #10, "silent content change"):
+  - Whitespace was collapsed before code spans and links were masked, so double spaces inside code spans, titles and alt text became single spaces.
+    Spans are now masked first, on the text as mdformat rendered it, and only the text between them is collapsed.
+  - Non-ASCII spaces became ASCII spaces: `Before &nbsp; after` came out as `Before after`.
+    Only runs of ASCII spaces, tabs and newlines are collapsed now, and only an ASCII space becomes a break.
+    A non-ASCII space after a sentence end is never a break point.
+  - A sentence end inside an HTML attribute got a line break.
+    Inline HTML is now masked too, with markdown-it-py's own patterns.
+    A masked tag is still not a sentence start, and it counts with its full length for `min_chars`, as before.
+- **How spans are masked** (issue #10):
+  - First, one pass from left to right masks code spans, inline HTML and link targets.
+    As in CommonMark, whichever starts first wins.
+    A backtick or a `[` inside a tag is part of the tag.
+    A `<` inside a code span is code, and a `<` inside a link title (mdformat writes it raw there) starts no tag.
+  - A code span opens with a run of backticks and closes with the next run of the same length.
+    A backslash escapes the first backtick of an opener.
+  - A link target is `(` up to the next `)`, after an unescaped `]`.
+    It is masked on its own, so its destination and title are protected whatever the label looks like (`[a [b] c](u "T. U")`).
+  - Then links, references and footnotes are masked around the placeholders.
+    A label skips escaped characters, so `\]` does not end it.
+    It stops at `[` or `![`, so the innermost link or image wins, as in CommonMark.
+    An opening `[` after an odd run of backslashes is escaped and opens nothing; an escaped `!` leaves a plain link.
+  - A span may hold a newline: mdformat keeps one inside a link label, a link title, alt text or an HTML tag.
+    In a link title, alt text or a tag, the newline is content and stays verbatim, inside the placeholder.
+    The line it starts stays a line start, with its escape, on every run.
+  - A soft break inside a link label renders as a space, like any soft break, so the plugin joins it.
+    It also drops the line-start escape that mdformat gave the joined line.
+    A hard break and the spans inside the label stay verbatim.
+    An image is never joined, also not as a badge's label (`[![a⏎b](i)](u)`): its label is alt text.
+  - The patterns treat a newline like a space wherever they allow either.
+    So whether two words are a space or a newline apart never changes what is masked, which keeps a second run identical.
+- **Consequences:**
+  - `tests/test_content_preservation.py` compares the output with vanilla mdformat's, not only through `is_md_equal`.
+  - The masking is close to CommonMark, not identical.
+    For example, a label holding a nested `[...]` or an image (a badge) is not masked as one link: the inner part and the target are.
+    The label's other words are then prose: no content changes, but a break may fall inside the link text.
+  - A false span (a backtick or `<` that is not markup) can still pair up and end inside a real span.
+    The rest of that real span is then treated as prose, so its content can change.
+    Through mdformat this needs a raw backtick or `<` outside the masked spans, which mdformat escapes in text and percent-encodes in autolinks.
 
 ## ADR-003: Hard breaks are kept exactly, with the whitespace around them
 
@@ -125,6 +160,14 @@ Each entry gives its status, the context that forced the decision, the decision 
   No real match starts inside that stretch, so the masking output is unchanged.
   `tests/test_linear_masking.py` checks the time and compares the output with the old patterns.
 
+  Inline HTML (masked since issue #10) has the same trap.
+  An unclosed comment, processing instruction, declaration or CDATA section is scanned to the end of the text, once per opener.
+  So such a construct is tried only once its terminator is known to follow.
+  For comments, one right-to-left pass computes where a comment body could close.
+  A code span's closer is looked up in a list of backtick runs by length, not scanned for.
+  A link target's `)` is found with the same memoised search as the HTML terminators.
+  The same test file compares the masking with a plain, quadratic reference.
+
 ## ADR-006: No new dependencies unless the gain is over-proportional
 
 - **Status:** Accepted (PR #6 declined; `811a13b`)
@@ -140,7 +183,7 @@ Each entry gives its status, the context that forced the decision, the decision 
   A new dependency, runtime or build-time, is accepted only if it improves functionality over-proportionally.
   The version lives only in `pyproject.toml`, and `__version__` reads it back via `importlib.metadata` from the standard library.
 
-  The plugin imports markdown-it-py's HTML-block patterns (ADR-004).
+  The plugin imports markdown-it-py's HTML-block patterns (ADR-004) and its inline-HTML patterns (ADR-002).
   That is mdformat's own parser and always installed with it, so it adds no package.
   It is not declared separately, because mdformat pins the versions that work together.
 - **Consequences:**
@@ -163,6 +206,9 @@ Each entry gives its status, the context that forced the decision, the decision 
   - a link or image starts one if its label would;
   - a footnote reference never does;
   - anything else starts one if it begins with `str.isupper()` or `str.isdigit()`.
+
+  Emphasis and strikethrough closers (`*`, `_`, `~`) may sit between the terminator and the space: `**A bold lead-in.** The rest.` ends a sentence at the `**`, in every punctuation style.
+  They stay on the line that ends.
 
   The last rule needs Python code rather than a regex, because `re` has no Unicode uppercase class without the third-party `regex` package.
   The undotted `eg` and `ie` are default abbreviations, because a code span often follows them in technical prose.

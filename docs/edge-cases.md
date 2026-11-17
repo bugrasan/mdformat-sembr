@@ -27,40 +27,55 @@ All behaviour was checked with mdformat 1.0.0 and markdown-it-py 3.0.0 and 4.3.0
 | A sentence that opens with a code span, link, image, `**bold**`, a quote or a non-ASCII capital | Recognised as a sentence start | `tests/test_sentence_start.py` |
 | A footnote reference after a sentence | Never starts a new sentence | `tests/test_sentence_start.py` |
 | Listed abbreviations (`e.g.`, `Dr.`, undotted `eg.` and `ie.`, …) and ellipses | No break after them | `tests/test_break_sentence.py`, `tests/test_sentence_start.py` |
-| Inline HTML in running text, e.g. `(alpha <br /> vs alpha<br />)` | Treated as text; it never causes a break | Checked by hand; no dedicated test yet |
+| Inline HTML in running text, e.g. `(alpha <br /> vs alpha<br />)` | Treated as text; it never causes a break | `tests/test_content_preservation.py` |
+| Whitespace inside code spans, link titles, image alt text and inline HTML, e.g. `` `printf '%s  %s'` `` | Kept verbatim, as vanilla mdformat writes it | `tests/test_content_preservation.py` |
+| Non-ASCII spaces (U+00A0, U+202F, U+3000, …), e.g. `Before &nbsp; after` | Kept; never a break point, not even after a sentence end | `tests/test_content_preservation.py` |
+| A sentence end inside an HTML attribute, comment or processing instruction, e.g. `<abbr title="End of one. Next one">` | No break | `tests/test_content_preservation.py` |
+| A newline inside a link title, alt text or HTML attribute | Kept verbatim; the line it starts keeps its escape | `tests/test_content_preservation.py` |
+| A soft break inside a link label, e.g. a hard-wrapped `[mailing⏎list](u)` | Joined like any soft break; mdformat's line-start escape on the joined line is dropped; a hard break there is kept | `tests/test_content_preservation.py` |
+| Code spans delimited by runs of different lengths, or after an escaped `` \` `` | Paired as in CommonMark; their content is kept verbatim | `tests/test_content_preservation.py` |
+| An escaped `\[` | Opens no link, so text after it is broken as usual; `\\[a](u)` is still a link | `tests/test_content_preservation.py` |
+| `<` inside a link title, e.g. `[x](u "a <b c='")` | Part of the link; no tag starts there | `tests/test_content_preservation.py` |
+| A backtick or `[` inside an HTML attribute, e.g. `<abbr title="One. Two `x">` | Part of the tag, which starts first | `tests/test_content_preservation.py` |
+| A link title after a label the masking cannot read as one link: `[a [b] c](u "T. U")`, `[a \] b](…)`, a badge `[![a](i)](u "T. U")` | The target is masked on its own, so the title is kept | `tests/test_content_preservation.py` |
+| A badge whose image alt text holds a newline, `[![a⏎b](i)](u)` | The alt text keeps its newline | `tests/test_content_preservation.py` |
+| Long runs of unclosed inline HTML (`<!--`, `<?`, `<![CDATA[`, `<!A`, `<a b="`) or of unpaired backticks | Linear time; masking output equals a plain reference | `tests/test_linear_masking.py` |
 
 ## Open
 
-### Content changes (violate ADR-002)
+### Content changes
 
-1. **Whitespace inside protected spans is collapsed.**
-   This affects code spans, link titles and image alt text:
-   `` `printf '%s  %s'` `` becomes `` `printf '%s %s'` ``.
-   The output is valid, because mdformat's check folds whitespace, so the CLI writes it without a warning.
-   Tracked by the issue "silent content change".
-2. **Non-ASCII spaces become ASCII spaces.**
-   This affects U+00A0, U+202F, U+3000 and others.
-   `Before &nbsp; after` comes out as `Before after`: the non-breaking space vanishes.
-   Same issue.
-3. **A sentence end inside an HTML attribute gets a break.**
-   `<abbr title="End of one. Next one here">` becomes `title="End of one.⏎Next one here"`.
-   Same issue.
-4. **Entities are decoded, but by mdformat itself, not by this plugin.**
+1. **Entities are decoded, but by mdformat itself, not by this plugin.**
    `&nbsp;` becomes U+00A0, `&copy;` becomes `©`, `&amp;` becomes `&`, `&lt;br&gt;` becomes `\<br>`.
    The rendering is the same, it happens with or without the plugin, and a plugin cannot undo it.
-   Item 2 is what the plugin then does to U+00A0.
+   The plugin keeps the U+00A0 that results (issue #10).
 
 ### Stability
 
-5. **A bracketed aside that the source splits across lines** reaches a fixed point only on the second run.
+2. **A bracketed aside that the source splits across lines** reaches a fixed point only on the second run.
    Example: `… something. [NOTE: if practical` on one line and `use shows … things.]` on the next.
    mdformat escapes the split pair as `\[…\]`; the plugin joins the lines and the escapes stay; the next run drops them and breaks before `[NOTE`.
    The output is valid on both runs.
    A safe fix would need mdformat's knowledge of which link labels are in use (ADR-004).
+3. **A paragraph's first line keeps a thematic-break escape after a join.**
+   Example: a paragraph whose first line is an escaped `\---`, followed by a line of text.
+   The plugin joins the lines to `\--- text`, where the escape is no longer needed; the next run drops it.
+   The output is valid on both runs.
+   The pre-#10 code behaves the same.
+4. **A paragraph line ending in an escape keeps it after a join.**
+   Example: `Less than <` on one line, then `more text here. Next one.` on the next.
+   mdformat escapes the `<` at the end of the line as `\<`; the plugin joins the lines to `Less than \< more text here.`, and the next run drops the escape, which a `<` before a space does not need.
+   Another example: `| \*` on one line, then `< & [ref][r] + Two?` on the next; the joined `| \* < & …` keeps mdformat's escape of the `*`.
+   The output is valid on both runs.
+5. **`2)` before a hard break gets an escape it does not need.**
+   With `min_chars = 1`, `Some text here. 2)\` followed by a newline and `more text.` breaks after `here.`, and the new line reads `2\)\`.
+   `2)` followed by a backslash is no list marker, so the escape is not needed.
+   The plugin's own runs keep it, but vanilla mdformat drops it.
 
 ### Break decisions
 
 6. **Existing breaks are always collapsed and re-broken**, including clause breaks the author wrote by hand.
+   Inside a link title, alt text or HTML tag, a newline is content and stays (ADR-002).
    Issue #4 asks for a keep-breaks mode.
 7. **Initialisms and months** are treated as sentence ends:
    `9 a.m.⏎Monday`, `J.⏎R.⏎R.⏎Tolkien`, `Jan.⏎2026`.
@@ -73,8 +88,9 @@ All behaviour was checked with mdformat 1.0.0 and markdown-it-py 3.0.0 and 4.3.0
    titlecase letters (`ǅ`), the openers `„ ‚ » › ¿ ¡`, and scripts without case (CJK `。`, Hebrew, Arabic), which never get a sentence break.
 10. **Undotted abbreviations other than `eg` and `ie`** break wrongly before a code span (`ex.`, `esp.`, `resp.`).
 11. **Unicode digits count as sentence starts** (`²`, `①`, `٣`, `１`).
-12. **`min_chars` counts a masked span by its placeholder length** (about 8 characters), not by the visible text of the link or code span.
-13. **A literal backslash right before `[`** (written `\\[`) is taken for an escaped bracket, so that pair can be split.
+12. **`min_chars` counts a masked span by its placeholder length** (7 or 8 characters, whatever its number), not by the visible text of the link or code span.
+    Inline HTML and a link target masked on its own count with their full length, as they did before they were masked.
+13. **A literal backslash right before `[`** (written `\\[`) is taken for an escaped bracket, so a plain `[...]` pair after it can be split.
     The result is stable only on the second run.
 14. **With `closing_punct`, `»` counts as a closing quote**, although it opens quotes in German typography.
     `«` is not handled.

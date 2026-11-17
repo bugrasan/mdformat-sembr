@@ -67,6 +67,12 @@ are separate node types and are never touched.
 `is_md_equal` validator gates correctness. If validation ever fails, the break logic is
 wrong — it is never worked around with `--no-validate` or hard breaks.
 
+The plugin changes only the whitespace between words, and the line-start escapes
+described below. Code spans, inline HTML, link titles, image alt text and non-breaking
+spaces stay exactly as mdformat writes them
+(rare exceptions: [docs/edge-cases.md](docs/edge-cases.md)). A soft break inside a link label is joined
+like any other.
+
 Hard breaks are kept as they are. If a new break would start a line with block syntax
 (`1.`, `-`, `#`, `>`, …), the plugin escapes it the way mdformat escapes its own lines
 (`1\.`), so the document's structure never changes. Design decisions and known edge cases:
