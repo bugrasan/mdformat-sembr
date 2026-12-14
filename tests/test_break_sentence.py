@@ -37,6 +37,11 @@ def test_single_sentence_unchanged() -> None:
     )
 
 
+def test_empty_text_unchanged() -> None:
+    assert insert_breaks("") == ""
+    assert insert_breaks("   ") == ""
+
+
 # --- Test 4: abbreviation guard ---------------------------------------------
 
 def test_abbreviation_eg_no_break() -> None:

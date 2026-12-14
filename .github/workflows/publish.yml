@@ -4,7 +4,14 @@ on:
     tags: ["v*"]
 
 jobs:
+  tests:
+    # Publish only what passes the suite; this job gets no id-token.
+    uses: ./.github/workflows/tests.yml
+    permissions:
+      contents: read
+
   publish:
+    needs: tests
     runs-on: ubuntu-latest
     environment: pypi
     permissions:

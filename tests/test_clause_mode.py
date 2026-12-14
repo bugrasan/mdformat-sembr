@@ -37,6 +37,13 @@ def test_clause_chars_configurable() -> None:
     assert out == "One long segment here;\nanother long segment there for testing."
 
 
+def test_empty_clause_chars_no_clause_breaks() -> None:
+    # Empty clause_chars → _clause_split_points early-exit, no clause breaks.
+    text = "One long segment here, another long segment there for testing."
+    out = insert_breaks(text, break_clauses=True, clause_chars="", min_chars=5)
+    assert "\n" not in out
+
+
 def test_clause_mode_via_api_options() -> None:
     src = "One long clause segment, another long clause segment follows here.\n"
     out = mdformat.text(
