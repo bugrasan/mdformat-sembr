@@ -277,7 +277,7 @@ Each entry gives its status, the context that forced the decision, the decision 
   - Workflows on pull requests from forks run only after a maintainer approves them.
     For that, the repository setting "Approval for running fork pull request workflows from contributors" (Settings, Actions, General) must be "Require approval for all external contributors".
     So a contributor's code runs only after its diff has been read, as ADR-008 requires.
-    Unlike ADR-008's sandbox, a GitHub-hosted runner has network access; it gets no secrets, though.
+    Unlike ADR-008's sandbox, a GitHub-hosted runner has network access; it gets no repository secrets, only a read-only `GITHUB_TOKEN`.
 - **Consequences:**
   A release means:
   1. bump the version in `pyproject.toml` and add its entry to `CHANGELOG.md`;
