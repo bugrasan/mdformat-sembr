@@ -28,8 +28,9 @@ dependencies = ["mdformat>=1.0"]
 test = ["pytest>=7"]
 
 [project.urls]
-Homepage = "https://codeberg.org/bugrasan/mdformat-sembr"
-"GitHub Mirror" = "https://github.com/bugrasan/mdformat-sembr"
+Homepage = "https://github.com/bugrasan/mdformat-sembr"
+Issues = "https://github.com/bugrasan/mdformat-sembr/issues"
+Changelog = "https://github.com/bugrasan/mdformat-sembr/blob/main/CHANGELOG.md"
 
 [project.entry-points."mdformat.parser_extension"]
 sembr = "mdformat_sembr:_plugin"

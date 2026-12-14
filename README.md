@@ -1,7 +1,14 @@
 # mdformat-sembr
 
-> **Canonical home:** [codeberg.org/bugrasan/mdformat-sembr](https://codeberg.org/bugrasan/mdformat-sembr) — issues and contributions tracked there.
-> The [GitHub mirror](https://github.com/bugrasan/mdformat-sembr) exists solely to enable PyPI Trusted Publishing and provenance attestation.
+> **Home:** [github.com/bugrasan/mdformat-sembr](https://github.com/bugrasan/mdformat-sembr) – code, issues, pull requests, and releases.
+> The project moved here from Codeberg in December 2026, because Codeberg's
+> [Terms of Use, § 2 (1) 7](https://codeberg.org/Codeberg/org/src/branch/main/TermsOfUse.md) state:
+>
+> > You must not share projects that mostly consist of code written by "generative AI"-tools (including services such as *Claude*, *OpenAI Codex*).
+>
+> This project is built with agentic coding (see the disclaimer below).
+> The [Codeberg repository](https://codeberg.org/bugrasan/mdformat-sembr) is archived.
+> Its issues and pull requests #1–#11 continue here as issues with the same numbers.
 
 > **⚠️ Disclaimer**: This project was built using **vibe-/agentic-coding**
 
@@ -10,7 +17,7 @@ An [mdformat](https://mdformat.readthedocs.io) parser-extension plugin that inse
 
 SemBr is a convention for adding line breaks in Markdown source at sentence and
 clause boundaries. Because the breaks are CommonMark *soft* breaks (a bare `\n`
-inside a paragraph), they render to a single space — the rendered HTML output is
+inside a paragraph), they render to a single space – the rendered HTML output is
 unchanged, only the source becomes more diff-friendly.
 
 The plugin is fully deterministic: no ML, no network, no LLM calls. The same input
@@ -24,10 +31,10 @@ formatter pass makes authored Markdown consistent and cheap to maintain.
 ## Install
 
 ```bash
-# uv (recommended) — --with is repeatable (or comma-separate the plugins)
+# uv (recommended) – --with is repeatable (or comma-separate the plugins)
 uv tool install mdformat --with mdformat-sembr --with mdformat-frontmatter
 
-# pipx — install the app, then inject the plugins into its environment
+# pipx – install the app, then inject the plugins into its environment
 pipx install mdformat
 pipx inject mdformat mdformat-sembr mdformat-frontmatter
 
@@ -65,7 +72,7 @@ are separate node types and are never touched.
 
 `CHANGES_AST = False`: soft breaks are AST-safe by design, so mdformat's built-in
 `is_md_equal` validator gates correctness. If validation ever fails, the break logic is
-wrong — it is never worked around with `--no-validate` or hard breaks.
+wrong – it is never worked around with `--no-validate` or hard breaks.
 
 The plugin changes only the whitespace between words, and the line-start escapes
 described below. Code spans, inline HTML, link titles, image alt text and non-breaking

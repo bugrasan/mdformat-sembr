@@ -170,7 +170,7 @@ Each entry gives its status, the context that forced the decision, the decision 
 
 ## ADR-006: No new dependencies unless the gain is over-proportional
 
-- **Status:** Accepted (PR #6 declined; `811a13b`)
+- **Status:** Accepted (PR #6 declined; `811a13b`); release steps 2 and 3 *superseded* by ADR-010
 - **Context:**
   PR #6 fixed a real but cosmetic drift (`__version__` said 0.1.0 while the package was 0.2.0) by deriving the version from git tags.
   That needed `uv-dynamic-versioning` and four packages it pulls in.
@@ -218,7 +218,7 @@ Each entry gives its status, the context that forced the decision, the decision 
 
 ## ADR-008: External contributions are merged locally, and their code runs in a sandbox
 
-- **Status:** Accepted (2026-11-15)
+- **Status:** Accepted (2026-11-15); the Codeberg merge setting and "no CI" are *superseded* by ADR-010
 - **Context:**
   Codeberg's "autodetect manual merge" is enabled.
   PRs can be stacked (#2 on #1), and squashing or rebasing the lower one makes the upper one conflict.
@@ -253,3 +253,33 @@ Each entry gives its status, the context that forced the decision, the decision 
   - `c7cb5da` is reverted (`859d06b`).
   - The plugin still escapes `~~~` on the lines it creates (ADR-004).
   - Patches are being prepared for mdformat: the missing tilde-fence escape, and keeping character references as written.
+
+## ADR-010: GitHub is the canonical home
+
+- **Status:** Accepted (2026-12-14)
+- **Context:**
+  Codeberg's [Terms of Use, § 2 (1) 7](https://codeberg.org/Codeberg/org/src/branch/main/TermsOfUse.md) state:
+
+  > You must not share projects that mostly consist of code written by "generative AI"-tools (including services such as *Claude*, *OpenAI Codex*).
+
+  This project is built with agentic coding, so it cannot stay on Codeberg.
+  GitHub already ran the PyPI publish workflow, as a mirror; the Codeberg–GitHub mirror had been turned off.
+- **Decision:**
+  GitHub hosts the code, issues, pull requests, and releases; the Codeberg repository is archived.
+  - The 25 Codeberg commits after v0.2.0 came over unchanged, with the same commit IDs.
+  - Codeberg issues and pull requests #1–#11 were recreated as GitHub issues with the same numbers.
+    Each one links to its Codeberg original and names its original author.
+    References such as `(#7, #8, #9)` in commit messages and `PR #6` in this file still point to the right item.
+  - The tests run on GitHub Actions for every pull request and every push to `main`, on Python 3.10 to 3.13.
+  - The publish workflow runs the same tests first and publishes only if they pass.
+    Only the publish job can mint a PyPI token (`id-token: write`); the test job cannot.
+  - External pull requests are merged with merge commits, never squash or rebase, for the reason in ADR-008.
+  - Workflows on pull requests from forks run only after a maintainer approves them.
+    For that, the repository setting "Approval for running fork pull request workflows from contributors" (Settings, Actions, General) must be "Require approval for all external contributors".
+    So ADR-008 still holds: a contributor's code runs only after its diff has been read.
+- **Consequences:**
+  A release means:
+  1. bump the version in `pyproject.toml` and add its entry to `CHANGELOG.md`;
+  2. merge to `main` through a pull request;
+  3. push the tag `v<version>`, so that the workflow tests and then publishes it to PyPI via Trusted Publishing;
+  4. create the GitHub release from the `CHANGELOG.md` entry.
