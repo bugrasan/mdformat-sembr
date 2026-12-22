@@ -48,6 +48,9 @@ DEFAULT_ABBREVIATIONS: frozenset[str] = frozenset(
         "Inc", "Ltd", "Co", "Corp", "U.S", "U.K", "U.N", "E.U",
         "Fig", "fig", "no", "No", "vol", "Vol", "ch", "Ch",
         "p", "pp", "para", "sec", "Sect",
+        "Jan", "Feb", "Mar", "Apr", "Jun", "Jul", "Aug", "Sep", "Sept",
+        "Oct", "Nov", "Dec",
+        "Mon", "Tue", "Tues", "Wed", "Thu", "Thur", "Thurs", "Fri", "Sat", "Sun",
     }
 )
 
@@ -360,7 +363,11 @@ def _is_abbreviation_before(text: str, idx: int, abbreviations: frozenset[str]) 
     while start > 0 and (text[start - 1].isalnum() or text[start - 1] == "."):
         start -= 1
     token = text[start:j]  # word chars before the trailing dot
-    return token in abbreviations
+    if token in abbreviations:
+        return True
+    # Recognize single initials (J.) and dotted initialisms (a.m.)
+    # without treating numbers or multi-letter fragments as initials.
+    return all(len(part) == 1 and part.isalpha() for part in token.split("."))
 
 
 # ---------------------------------------------------------------------------

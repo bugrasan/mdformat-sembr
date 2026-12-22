@@ -98,9 +98,12 @@ over TOML.
 | `clause_chars`  | str         | `",;:—"`  | Clause punctuation set (only used when `break_clauses` true).  |
 | `closing_punct` | bool        | `false`   | Also end a sentence after closing quotes or brackets.          |
 
-Default `abbreviations`: `e.g`, `i.e`, `eg`, `ie`, `etc`, `vs`, `cf`, `Dr`, `Mr`, `Fig`, `p`, …
-(full list: `DEFAULT_ABBREVIATIONS` in `src/mdformat_sembr/_sembr.py`). Setting the option
-replaces the list rather than extending it.
+Default `abbreviations` include `eg`, `ie`, `etc`, `Dr`, `Fig` and common English
+month and weekday abbreviations such as `Jan` and `Thurs`
+(see [the full list](./src/mdformat_sembr/_sembr.py)). Setting the option replaces
+that list rather than extending it.
+Single initials (`J.`) and dotted initialisms (`a.m.`, `U.S.`) are recognized
+by their shape, even when a custom abbreviation list is used.
 
 `closing_punct` lets `He said "Bye." Then…` break after the quote. Emphasis closers
 (`**Bold.** Then…`) always end a sentence.
