@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import mdformat
+import pytest
 
 from mdformat_sembr._sembr import insert_breaks
 
@@ -52,6 +53,31 @@ def test_abbreviation_eg_no_break() -> None:
 def test_abbreviation_dr_no_break() -> None:
     text = "We asked Dr. Smith about the results of the experiment."
     assert "\n" not in insert_breaks(text)
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "It runs at 9 a.m. Monday to Friday.",
+        "Named after J. R. R. Tolkien.",
+        "Released Jan. 2026 as planned.",
+        "The market opens Thurs. 12 November.",
+    ],
+)
+def test_initialisms_and_calendar_abbreviations_remain_unsplit(sentence: str) -> None:
+    assert _fmt(f"{sentence}\n", min_chars=1) == f"{sentence}\n"
+
+
+def test_initialisms_are_recognized_with_a_custom_abbreviation_list() -> None:
+    text = "It runs at 9 a.m. Monday. Next session Jan. 2026."
+    assert insert_breaks(text, min_chars=1, abbreviations=[]) == (
+        "It runs at 9 a.m. Monday.\nNext session Jan.\n2026\\."
+    )
+
+
+@pytest.mark.parametrize("start", ["This is final.", "Use version 3.2.", "See Ch.Ref."])
+def test_non_initialism_periods_still_break(start: str) -> None:
+    assert insert_breaks(f"{start} Next sentence.", min_chars=1) == f"{start}\nNext sentence."
 
 
 def test_abbreviation_etc_no_break() -> None:

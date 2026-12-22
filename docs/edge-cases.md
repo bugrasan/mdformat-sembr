@@ -27,6 +27,7 @@ All behaviour was checked with mdformat 1.0.0 and markdown-it-py 3.0.0 and 4.3.0
 | A sentence that opens with a code span, link, image, `**bold**`, a quote or a non-ASCII capital | Recognised as a sentence start | `tests/test_sentence_start.py` |
 | A footnote reference after a sentence | Never starts a new sentence | `tests/test_sentence_start.py` |
 | Listed abbreviations (`e.g.`, `Dr.`, undotted `eg.` and `ie.`, …) and ellipses | No break after them | `tests/test_break_sentence.py`, `tests/test_sentence_start.py` |
+| Single initials and dotted initialisms (`J. R. R. Tolkien`, `9 a.m. Monday`), months and weekdays (`Jan. 2026`, `Thurs. 12 November`) | No break after the abbreviation; initialisms are recognized even with a custom abbreviation list | `tests/test_break_sentence.py` |
 | Inline HTML in running text, e.g. `(alpha <br /> vs alpha<br />)` | Treated as text; it never causes a break | `tests/test_content_preservation.py` |
 | Whitespace inside code spans, link titles, image alt text and inline HTML, e.g. `` `printf '%s  %s'` `` | Kept verbatim, as vanilla mdformat writes it | `tests/test_content_preservation.py` |
 | Non-ASCII spaces (U+00A0, U+202F, U+3000, …), e.g. `Before &nbsp; after` | Kept; never a break point, not even after a sentence end | `tests/test_content_preservation.py` |
@@ -77,10 +78,9 @@ All behaviour was checked with mdformat 1.0.0 and markdown-it-py 3.0.0 and 4.3.0
 6. **Existing breaks are always collapsed and re-broken**, including clause breaks the author wrote by hand.
    Inside a link title, alt text or HTML tag, a newline is content and stays (ADR-002).
    Issue #4 asks for a keep-breaks mode.
-7. **Initialisms and months** are treated as sentence ends:
-   `9 a.m.⏎Monday`, `J.⏎R.⏎R.⏎Tolkien`, `Jan.⏎2026`.
-   The `abbreviations` option replaces the default list instead of extending it.
-   Issue #5.
+7. **Abbreviations at an actual sentence end** may still keep the next
+   sentence on the same line. The heuristic treats the period as part of the
+   abbreviation in both positions.
 8. **A number with a dot ends a sentence.**
    With `min_chars = 1`, `Steps: 1. First step here.` becomes `Steps: 1.⏎First step here.`.
    It is valid, but the enumerator is split from its item.
